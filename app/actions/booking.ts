@@ -9,6 +9,9 @@ export type BookingState = {
   errors?: Partial<Record<"name" | "email" | "guests" | "days", string>>;
 };
 
+const N8N_WEBHOOK_URL =
+  "https://abdoblus.app.n8n.cloud/webhook/2723ec12-59a7-4810-ad14-5b52900df518";
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function parseWholeNumber(value: FormDataEntryValue | null) {
@@ -42,6 +45,19 @@ export async function createBooking(
   } catch (error) {
     console.error("Booking insert failed:", error);
     return { status: "error", message: "We couldn't save your request. Please try again." };
+  }
+
+  try {
+    const response = await fetch(N8N_WEBHOOK_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, email, guests, days, submittedAt: new Date().toISOString() }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) console.error("n8n webhook responded with status", response.status);
+  } catch (error) {
+    // The booking is already saved, so a webhook outage should not fail the guest's request.
+    console.error("n8n webhook request failed:", error);
   }
 
   return {
